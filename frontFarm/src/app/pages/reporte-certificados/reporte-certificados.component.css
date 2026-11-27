@@ -1,0 +1,38 @@
+.filtros {
+  border-bottom: 2px solid #0453b3;
+  padding-bottom: 1rem;
+}
+
+.form-label {
+  margin-bottom: 0;
+}
+
+.rango legend {
+  float: none;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.rango .form-label {
+  font-size: .875rem;
+}
+
+.tabla th,
+.tabla td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.ordenar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sort-icon {
+  margin-left: 4px;
+  color: #6b7280;
+  font-size: 11px;
+}

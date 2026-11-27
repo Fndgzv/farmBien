@@ -4,6 +4,7 @@ const CertificadosMedico = require("../models/CertificadosMedico");
 const Farmacia = require("../models/Farmacia");
 const Usuario = require("../models/Usuario");
 const FichaConsultorio = require("../models/FichaConsultorio");
+const { escaparRegex, filtrosTexto } = require("../utils/filtrosTexto");
 
 const CAMPOS_EDITABLES = [
   "fechaRevision",
@@ -208,10 +209,6 @@ function errorMongoose(res, error, operacion) {
   return res.status(500).json({ ok: false, mensaje: "Error interno del servidor." });
 }
 
-function escaparRegex(texto) {
-  return String(texto || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function objectIdQuery(valor, nombre) {
   if (valor == null || String(valor).trim() === "") return { valor: null };
   const id = idValido(valor);
@@ -226,7 +223,7 @@ function parsePaginacion(query) {
 }
 
 function sortListado(sortByRaw, sortDirRaw) {
-  const sortBy = ["farmacia", "nombre", "responsable", "medico", "fechaRevision"].includes(sortByRaw)
+  const sortBy = ["farmacia", "nombre", "responsable", "medico", "fechaRevision", "fechaNacimiento", "edad", "domicilio"].includes(sortByRaw)
     ? sortByRaw
     : "fechaRevision";
   const dir = String(sortDirRaw || "desc").toLowerCase() === "asc" ? 1 : -1;
@@ -235,12 +232,28 @@ function sortListado(sortByRaw, sortDirRaw) {
     return { sortBy, dir, sort: { "farmaciaDetalle.nombre": dir, fechaRevision: dir, nombre: dir, _id: 1 } };
   }
   if (sortBy === "medico") {
-    return { sortBy, dir, sort: { "medicoDetalle.nombre": dir, fechaRevision: dir, nombre: dir, _id: 1 } };
+    return { sortBy, dir, sort: { medicoNombre: dir, fechaRevision: dir, nombre: dir, _id: 1 } };
   }
   if (sortBy === "fechaRevision") {
     return { sortBy, dir, sort: { fechaRevision: dir, nombre: dir, _id: 1 } };
   }
   return { sortBy, dir, sort: { [sortBy]: dir, fechaRevision: dir, nombre: dir, _id: 1 } };
+}
+
+function rangoFechas(desde = "", hasta = "", nombre) {
+  if ([desde, hasta].some(fecha => typeof fecha !== "string" || !CertificadosMedico.esFechaDiaValida(fecha.trim()))) {
+    return { error: { status: 400, mensaje: `Las fechas de ${nombre} deben ser válidas y tener formato YYYY-MM-DD.` } };
+  }
+
+  const inicio = desde.trim();
+  const fin = hasta.trim();
+  if (inicio && fin && inicio > fin) {
+    return { error: { status: 400, mensaje: `La fecha inicial de ${nombre} debe ser anterior o igual a la final.` } };
+  }
+
+  return {
+    valor: inicio || fin ? { ...(inicio ? { $gte: inicio } : { $gt: "" }), ...(fin && { $lte: fin }) } : null,
+  };
 }
 
 async function obtenerDetalle(id) {
@@ -407,20 +420,40 @@ exports.obtenerCertificadosMedicos = async (req, res) => {
       match.medico = new mongoose.Types.ObjectId(idTexto(req.usuario._id));
     }
 
-    const nombre = String(req.query.nombre || "").trim();
     const responsable = String(req.query.responsable || "").trim();
     const fechaRevision = String(req.query.fechaRevision || req.query.fecha || "").trim();
 
-    if (nombre) match.nombre = { $regex: escaparRegex(nombre), $options: "i" };
+    const revision = rangoFechas(req.query.fechaRevisionDesde, req.query.fechaRevisionHasta, "revisión");
+    if (revision.error) return responderError(res, revision.error);
+    const nacimiento = rangoFechas(req.query.fechaNacimientoDesde, req.query.fechaNacimientoHasta, "nacimiento");
+    if (nacimiento.error) return responderError(res, nacimiento.error);
+
+    const { nombre = "", domicilio = "", medicoNombre = "", edad = "" } = req.query;
+    if ([nombre, domicilio, medicoNombre, edad].some(valor => typeof valor !== "string" || valor.trim().length > 150)) {
+      return res.status(400).json({ ok: false, mensaje: "Filtros de certificado inválidos." });
+    }
+
     if (responsable) match.responsable = { $regex: escaparRegex(responsable), $options: "i" };
+    const filtrosPaciente = [...filtrosTexto("nombre", nombre), ...filtrosTexto("domicilio", domicilio)];
+    if (filtrosPaciente.length) match.$and = filtrosPaciente;
+    if (edad.trim()) {
+      const edadNumerica = Number(edad);
+      if (!/^\d+(\.\d+)?$/.test(edad.trim()) || edadNumerica > 150) {
+        return res.status(400).json({ ok: false, mensaje: "La edad debe estar entre 0 y 150 años." });
+      }
+      match.edad = edadNumerica;
+    }
+    if (revision.valor) match.fechaRevision = revision.valor;
+    if (nacimiento.valor) match.fechaNacimiento = nacimiento.valor;
     if (fechaRevision) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaRevision)) {
         return res.status(400).json({ ok: false, mensaje: "fechaRevision debe tener formato YYYY-MM-DD." });
       }
-      match.fechaRevision = fechaRevision;
+      match.fechaRevision = revision.valor ? { ...revision.valor, $eq: fechaRevision } : fechaRevision;
     }
 
     const orden = sortListado(String(req.query.sortBy || ""), String(req.query.sortDir || ""));
+    const filtrosMedico = filtrosTexto("medicoNombre", medicoNombre);
 
     const pipeline = [
       { $match: match },
@@ -442,6 +475,13 @@ exports.obtenerCertificadosMedicos = async (req, res) => {
         },
       },
       { $unwind: { path: "$medicoDetalle", preserveNullAndEmptyArrays: true } },
+      { $set: { medicoNombre: { $ifNull: ["$medicoDetalle.nombre", "$medicoSnapshot.nombre"] } } },
+      ...(filtrosMedico.length ? [{
+        $match: { $or: [
+          { $and: filtrosMedico },
+          { $and: filtrosTexto("medicoSnapshot.nombre", medicoNombre) },
+        ] },
+      }] : []),
       { $sort: orden.sort },
       {
         $facet: {
@@ -457,12 +497,15 @@ exports.obtenerCertificadosMedicos = async (req, res) => {
                 },
                 medico: {
                   _id: "$medicoDetalle._id",
-                  nombre: "$medicoDetalle.nombre",
+                  nombre: "$medicoNombre",
                   cedulaProfesional: "$medicoDetalle.cedulaProfesional",
                 },
                 nombre: 1,
                 responsable: 1,
                 fechaRevision: 1,
+                fechaNacimiento: 1,
+                edad: 1,
+                domicilio: 1,
                 fichaConsultorio: 1,
                 createdAt: 1,
                 updatedAt: 1,

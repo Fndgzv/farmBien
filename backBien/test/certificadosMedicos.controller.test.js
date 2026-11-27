@@ -178,6 +178,74 @@ test("F) admin puede consultar todos los certificados", { concurrency: false }, 
   assert.equal(res.body.paginacion.total, 1);
 });
 
+test("el reporte combina rangos inclusivos, edad cero, domicilio y médico antes de ordenar y paginar", async t => {
+  let pipeline;
+  t.mock.method(CertificadosMedico, "aggregate", etapas => {
+    pipeline = etapas;
+    return {
+      collation() { return this; },
+      async exec() { return [{ documentos: [], total: [{ cantidad: 25 }] }]; },
+    };
+  });
+
+  const res = respuesta();
+  await controller.obtenerCertificadosMedicos(reqAdmin({}, {}, {
+    farmacia: FARMACIA_A,
+    nombre: "Paciente",
+    medicoNombre: "Dra. Pérez",
+    fechaRevisionDesde: "2026-11-01",
+    fechaRevisionHasta: "2026-11-18",
+    fechaNacimientoHasta: "2026-11-18",
+    domicilio: "(Centro)",
+    edad: "0",
+    sortBy: "edad",
+    sortDir: "asc",
+    page: "2",
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  const { $match } = pipeline[0];
+  assert.equal(String($match.farmacia), FARMACIA_A);
+  assert.deepEqual($match.fechaRevision, { $gte: "2026-11-01", $lte: "2026-11-18" });
+  assert.deepEqual($match.fechaNacimiento, { $gt: "", $lte: "2026-11-18" });
+  const [{ nombre }, { domicilio }] = $match.$and;
+  assert.match("PACIENTE", new RegExp(nombre.$regex, nombre.$options));
+  const filtroDomicilio = new RegExp(domicilio.$regex, domicilio.$options);
+  assert.match("Avenida (CENTRO)", filtroDomicilio);
+  assert.doesNotMatch("Avenida Centro", filtroDomicilio);
+  assert.equal($match.edad, 0);
+  const indiceOrden = pipeline.findIndex(etapa => etapa.$sort);
+  const alternativas = pipeline[indiceOrden - 1].$match.$or;
+  assert.deepEqual(alternativas.map(alternativa => Object.keys(alternativa.$and[0])[0]), [
+    "medicoNombre", "medicoSnapshot.nombre",
+  ]);
+  for (const filtro of alternativas[0].$and) {
+    const { $regex, $options } = filtro.medicoNombre;
+    assert.match("PEREZ DRA.", new RegExp($regex, $options));
+  }
+  assert.deepEqual(pipeline[indiceOrden].$sort, { edad: 1, fechaRevision: 1, nombre: 1, _id: 1 });
+  const documentos = pipeline[indiceOrden + 1].$facet.documentos;
+  assert.deepEqual(documentos.slice(0, 2), [{ $skip: 20 }, { $limit: 20 }]);
+  assert.equal(documentos[2].$project.antecedentesHereditarios, undefined);
+  assert.equal(res.body.paginacion.totalPages, 2);
+});
+
+test("el reporte rechaza días inexistentes, rangos invertidos y edades fuera del modelo", async t => {
+  t.mock.method(CertificadosMedico, "aggregate", () => assert.fail("El filtro inválido llegó a la base"));
+
+  for (const query of [
+    { fechaRevisionDesde: "2026-02-30" },
+    { fechaNacimientoDesde: "2000-05-01", fechaNacimientoHasta: "1999-05-01" },
+    { fechaRevisionHasta: ["2026-11-18"] },
+    { edad: "-1" },
+    { edad: "151" },
+  ]) {
+    const res = respuesta();
+    await controller.obtenerCertificadosMedicos(reqAdmin({}, {}, query), res);
+    assert.equal(res.statusCode, 400);
+  }
+});
+
 test("G) admin crea para un médico asociado a la farmacia", { concurrency: false }, async t => {
   mockRelacionesValidas(t);
   let creado;

@@ -223,6 +223,20 @@ export const routes: Routes = [
         data: { rolesPermitidos: ['admin'] }
       },
       {
+        path: 'reportes/recetas',
+        loadComponent: () => import('./pages/reporte-recetas/reporte-recetas.component')
+          .then(m => m.ReporteRecetasComponent),
+        canActivate: [authGuard],
+        data: { rolesPermitidos: ['admin'] }
+      },
+      {
+        path: 'reportes/certificados',
+        loadComponent: () => import('./pages/reporte-certificados/reporte-certificados.component')
+          .then(m => m.ReporteCertificadosComponent),
+        canActivate: [authGuard],
+        data: { rolesPermitidos: ['admin'] }
+      },
+      {
         path: 'etiquetas/print',
         component: EtiquetasPrintComponent,
         canActivate: [authGuard]

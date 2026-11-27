@@ -10,16 +10,37 @@ export interface CertificadosMedicosFiltros {
   nombre?: string;
   responsable?: string;
   medico?: string;
+  medicoNombre?: string;
   fechaRevision?: string;
+  fechaRevisionDesde?: string;
+  fechaRevisionHasta?: string;
+  fechaNacimientoDesde?: string;
+  fechaNacimientoHasta?: string;
+  edad?: number | null;
+  domicilio?: string;
   page?: number;
   limit?: number;
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
 }
 
+export type OrdenReporteCertificados = 'farmacia' | 'medico' | 'fechaRevision' | 'nombre' | 'fechaNacimiento' | 'edad' | 'domicilio';
+
+export interface FilaCertificadoMedico {
+  _id: string;
+  farmacia?: { _id?: string; nombre?: string };
+  medico?: { _id?: string; nombre?: string; cedulaProfesional?: string };
+  fechaRevision: string;
+  nombre: string;
+  fechaNacimiento?: string;
+  edad?: number | null;
+  domicilio?: string;
+  responsable?: string;
+}
+
 export interface CertificadosMedicosListadoRespuesta {
   ok: boolean;
-  certificados: any[];
+  certificados: FilaCertificadoMedico[];
   paginacion: {
     page: number;
     limit: number;
@@ -47,13 +68,21 @@ export class CertificadosMedicosService {
   }
 
   obtenerListado(filtros: CertificadosMedicosFiltros): Observable<CertificadosMedicosListadoRespuesta> {
+    return this.consultarListado(this.baseUrl, filtros);
+  }
+
+  obtenerReporte(filtros: CertificadosMedicosFiltros): Observable<CertificadosMedicosListadoRespuesta> {
+    return this.consultarListado(`${this.baseUrl}/reporte`, filtros);
+  }
+
+  private consultarListado(url: string, filtros: CertificadosMedicosFiltros): Observable<CertificadosMedicosListadoRespuesta> {
     let params = new HttpParams();
     Object.entries(filtros || {}).forEach(([key, value]) => {
       const texto = String(value ?? '').trim();
       if (texto) params = params.set(key, texto);
     });
 
-    return this.http.get<CertificadosMedicosListadoRespuesta>(this.baseUrl, {
+    return this.http.get<CertificadosMedicosListadoRespuesta>(url, {
       headers: this.headers(),
       params,
     });

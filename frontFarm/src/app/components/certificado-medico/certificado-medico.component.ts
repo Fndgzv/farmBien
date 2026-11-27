@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, Inject, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import Swal from 'sweetalert2';
@@ -14,6 +14,7 @@ import {
   VALORES_DIENTE,
   crearCertificadoMedicoVacio,
   fechaHoyCiudadMexico,
+  formatoFechaCertificado,
   idRelacionado,
   mezclarCertificadoMedico,
   soloFecha,
@@ -26,8 +27,8 @@ import { UsuarioService } from '../../services/usuario.service';
 import { printNodeInIframe } from '../../shared/utils/print-utils';
 
 export interface CertificadoMedicoDialogData {
-  modo: 'alta' | 'edicion';
-  origen: 'certificados-medicos' | 'medico-consultorio';
+  modo: 'alta' | 'edicion' | 'consulta';
+  origen: 'certificados-medicos' | 'medico-consultorio' | 'reporte-certificados';
   certificadoId?: string;
   certificado?: any;
   fichaConsultorioId?: string;
@@ -56,6 +57,7 @@ export class CertificadoMedicoComponent implements OnInit {
   errorCarga = '';
 
   readonly familiares = FAMILIARES_CERTIFICADO;
+  readonly formatoFecha = formatoFechaCertificado;
   readonly valoresDiente = VALORES_DIENTE;
   readonly filasDientes: string[][] = FILAS_DIENTES.map(fila => [...fila]);
   readonly dientes = DIENTES_CERTIFICADO;
@@ -164,11 +166,12 @@ export class CertificadoMedicoComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     this.usuario = this.authService.getUserData() || {};
     this.rol = String(this.usuario?.rol || '');
-    this.ref.disableClose = true;
+    this.ref.disableClose = !this.esConsulta;
 
-    if (this.data?.modo === 'edicion') await this.cargarCertificado();
+    if (this.esConsulta || this.data?.modo === 'edicion') await this.cargarCertificado();
     else this.inicializarAlta();
 
+    if (this.esConsulta) return;
     if (this.esAdmin) this.cargarCatalogosAdmin();
     else this.aplicarRelacionMedico();
 
@@ -183,7 +186,19 @@ export class CertificadoMedicoComponent implements OnInit {
     return this.data?.modo === 'edicion' || !!this.certificado?._id;
   }
 
+  get esConsulta(): boolean {
+    return this.data?.modo === 'consulta';
+  }
+
   get medicoImpresion(): any {
+    if (this.esConsulta) {
+      const { medico, medicoSnapshot } = this.certificado;
+      return {
+        nombre: medicoSnapshot?.nombre || medico?.nombre,
+        titulo: medicoSnapshot?.titulo || medico?.titulo,
+        cedulaProfesional: medicoSnapshot?.cedulaProfesional || medico?.cedulaProfesional,
+      };
+    }
     const id = String(this.certificado.medicoId || '').trim();
     const seleccionado = [...this.medicos, ...this.medicosFarmacia].find(m => String(m?._id || m?.id) === id);
     if (seleccionado) return seleccionado;
@@ -231,15 +246,8 @@ export class CertificadoMedicoComponent implements OnInit {
     return valor === false ? 'X' : '';
   }
 
-  formatoFecha(valor: any): string {
-    const fecha = soloFecha(valor);
-    if (!fecha) return '';
-    const [year, month, day] = fecha.split('-');
-    return `${day}/${month}/${year}`;
-  }
-
   async grabar(): Promise<void> {
-    if (this.guardando || this.cargando) return;
+    if (this.esConsulta || this.guardando || this.cargando) return;
     const validacion = this.validar();
     if (validacion) {
       await Swal.fire('Datos incompletos', validacion, 'warning');
@@ -276,7 +284,7 @@ export class CertificadoMedicoComponent implements OnInit {
   }
 
   async imprimir(): Promise<void> {
-    if (this.imprimiendo || !this.printDocument?.nativeElement) return;
+    if (this.imprimiendo || this.cargando || this.errorCarga || !this.printDocument?.nativeElement) return;
     if (!String(this.certificado.nombre || '').trim()) {
       await Swal.fire('Datos incompletos', 'Captura al menos el nombre del paciente antes de imprimir.', 'warning');
       return;
@@ -313,7 +321,7 @@ export class CertificadoMedicoComponent implements OnInit {
 
   async salir(): Promise<void> {
     if (this.guardando) return;
-    if (!this.tieneCambios()) {
+    if (this.esConsulta || !this.tieneCambios()) {
       this.ref.close();
       return;
     }
@@ -369,6 +377,7 @@ export class CertificadoMedicoComponent implements OnInit {
       if (!valor) throw new Error('Certificado no encontrado');
       this.certificado = mezclarCertificadoMedico(valor);
     } catch (error: any) {
+      if (this.esConsulta && this.ref.getState() !== MatDialogState.OPEN) return;
       this.errorCarga = error?.error?.mensaje || error?.message || 'No se pudo cargar el certificado.';
       await Swal.fire('Error', this.errorCarga, 'error');
       this.ref.close();

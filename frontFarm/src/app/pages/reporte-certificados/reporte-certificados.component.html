@@ -1,0 +1,155 @@
+<h2 class="titulo text-center">Reporte de certificados médicos</h2>
+
+<form class="filtros mb-2" (ngSubmit)="buscar()">
+  <fieldset class="row g-2 align-items-end" [disabled]="cargando">
+    <div class="col-sm-6 col-xl-3">
+      <label class="form-label" for="certificados-farmacia">Farmacia</label>
+      <app-filtro-limpiable [valor]="filtros.farmacia" etiqueta="Limpiar farmacia" (limpiar)="limpiarFiltro('farmacia')">
+        @if (farmacias; as catalogo) {
+          <select id="certificados-farmacia" class="form-select" name="farmacia" [(ngModel)]="filtros.farmacia">
+            <option value="">Todas las farmacias</option>
+            @for (farmacia of catalogo; track farmacia._id) {
+              <option [value]="farmacia._id">{{ farmacia.nombre }}</option>
+            }
+          </select>
+        } @else {
+          <select id="certificados-farmacia" class="form-select" disabled>
+            <option>Cargando farmacias…</option>
+          </select>
+        }
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <label class="form-label" for="certificados-medico">Médico</label>
+      <app-filtro-limpiable [valor]="filtros.medicoNombre" etiqueta="Limpiar médico" (limpiar)="limpiarFiltro('medicoNombre')">
+        <input id="certificados-medico" class="form-control" name="medicoNombre" maxlength="150" [(ngModel)]="filtros.medicoNombre">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <label class="form-label" for="certificados-nombre">Nombre</label>
+      <app-filtro-limpiable [valor]="filtros.nombre" etiqueta="Limpiar nombre" (limpiar)="limpiarFiltro('nombre')">
+        <input id="certificados-nombre" class="form-control" name="nombre" maxlength="150" [(ngModel)]="filtros.nombre">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <label class="form-label" for="certificados-domicilio">Domicilio</label>
+      <app-filtro-limpiable [valor]="filtros.domicilio" etiqueta="Limpiar domicilio" (limpiar)="limpiarFiltro('domicilio')">
+        <input id="certificados-domicilio" class="form-control" name="domicilio" maxlength="150" [(ngModel)]="filtros.domicilio">
+      </app-filtro-limpiable>
+    </div>
+    <fieldset class="col-md-6 col-xl-5 rango">
+      <legend>Fecha de revisión</legend>
+      <div class="row g-2">
+        <div class="col-sm-6">
+          <label class="form-label" for="certificados-revision-desde">Desde</label>
+          <app-filtro-limpiable [valor]="filtros.fechaRevisionDesde" etiqueta="Limpiar fecha inicial de revisión"
+            (limpiar)="limpiarFiltro('fechaRevisionDesde')">
+            <input id="certificados-revision-desde" class="form-control" name="fechaRevisionDesde" type="date"
+              [(ngModel)]="filtros.fechaRevisionDesde">
+          </app-filtro-limpiable>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="certificados-revision-hasta">Hasta</label>
+          <app-filtro-limpiable [valor]="filtros.fechaRevisionHasta" etiqueta="Limpiar fecha final de revisión"
+            (limpiar)="limpiarFiltro('fechaRevisionHasta')">
+            <input id="certificados-revision-hasta" class="form-control" name="fechaRevisionHasta" type="date"
+              [(ngModel)]="filtros.fechaRevisionHasta">
+          </app-filtro-limpiable>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset class="col-md-6 col-xl-5 rango">
+      <legend>Fecha de nacimiento</legend>
+      <div class="row g-2">
+        <div class="col-sm-6">
+          <label class="form-label" for="certificados-nacimiento-desde">Desde</label>
+          <app-filtro-limpiable [valor]="filtros.fechaNacimientoDesde" etiqueta="Limpiar fecha inicial de nacimiento"
+            (limpiar)="limpiarFiltro('fechaNacimientoDesde')">
+            <input id="certificados-nacimiento-desde" class="form-control" name="fechaNacimientoDesde" type="date"
+              [(ngModel)]="filtros.fechaNacimientoDesde">
+          </app-filtro-limpiable>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="certificados-nacimiento-hasta">Hasta</label>
+          <app-filtro-limpiable [valor]="filtros.fechaNacimientoHasta" etiqueta="Limpiar fecha final de nacimiento"
+            (limpiar)="limpiarFiltro('fechaNacimientoHasta')">
+            <input id="certificados-nacimiento-hasta" class="form-control" name="fechaNacimientoHasta" type="date"
+              [(ngModel)]="filtros.fechaNacimientoHasta">
+          </app-filtro-limpiable>
+        </div>
+      </div>
+    </fieldset>
+    <div class="col-sm-4 col-xl-2">
+      <label class="form-label" for="certificados-edad">Edad (años)</label>
+      <app-filtro-limpiable [valor]="filtros.edad" etiqueta="Limpiar edad" (limpiar)="limpiarFiltro('edad')">
+        <input id="certificados-edad" class="form-control" name="edad" type="number" min="0" max="150" step="any" [(ngModel)]="filtros.edad">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-12 d-flex flex-wrap justify-content-end gap-2 mt-3">
+      <button type="submit" class="btn-gris" [disabled]="cargando || !!errorFiltros">
+        {{ cargando ? 'Buscando…' : 'Buscar' }}
+      </button>
+      <button type="button" class="btn-rojo" (click)="limpiar()">Limpiar filtros</button>
+    </div>
+  </fieldset>
+  <p *ngIf="errorFiltros" class="text-danger mb-0 mt-2" role="alert">{{ errorFiltros }}</p>
+  <p *ngIf="errorCatalogo" class="text-danger mb-0 mt-2" role="alert">{{ errorCatalogo }}</p>
+</form>
+
+<div class="table-responsive" [attr.aria-busy]="cargando">
+  <table class="tabla">
+    <thead>
+      <tr>
+        @for (columna of columnas; track columna.key) {
+          <th scope="col" [attr.aria-sort]="sortBy === columna.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : null">
+            <button type="button" class="ordenar" (click)="ordenar(columna.key)" [disabled]="cargando">
+              {{ columna.titulo }}
+              <i class="fas sort-icon" aria-hidden="true"
+                [ngClass]="sortBy === columna.key ? (sortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort'"></i>
+            </button>
+          </th>
+        }
+        <th scope="col">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (fila of filas; track fila._id) {
+        <tr>
+          @for (columna of columnas; track columna.key) {
+            <td [class.text-nowrap]="columna.key === 'fechaRevision' || columna.key === 'fechaNacimiento'">
+              {{ valorColumna(fila, columna.key) }}
+            </td>
+          }
+          <td>
+            <button type="button" class="btn-gris-chico text-nowrap" (click)="verDetalle(fila)" [disabled]="cargando">
+              <i class="fas fa-eye" aria-hidden="true"></i> Ver detalle
+            </button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td [attr.colspan]="columnas.length + 1" class="text-muted py-3">
+            {{ cargando ? 'Cargando…' : errorListado ? '' : 'Sin certificados médicos para los filtros seleccionados' }}
+            <span *ngIf="errorListado" class="text-danger" role="alert">{{ errorListado }}</span>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+<div class="paginacion d-flex flex-wrap gap-2 align-items-center justify-content-center mt-2">
+  <button type="button" (click)="irPagina(1)" [disabled]="cargando || pagina === 1" aria-label="Primera página">
+    <i class="fas fa-angle-double-left" aria-hidden="true"></i>
+  </button>
+  <button type="button" (click)="irPagina(pagina - 1)" [disabled]="cargando || pagina === 1" aria-label="Página anterior">
+    <i class="fas fa-angle-left" aria-hidden="true"></i>
+  </button>
+  <span aria-live="polite">{{ total }} certificados · Página {{ pagina }} de {{ totalPaginas }}</span>
+  <button type="button" (click)="irPagina(pagina + 1)" [disabled]="cargando || pagina >= totalPaginas" aria-label="Página siguiente">
+    <i class="fas fa-angle-right" aria-hidden="true"></i>
+  </button>
+  <button type="button" (click)="irPagina(totalPaginas)" [disabled]="cargando || pagina >= totalPaginas" aria-label="Última página">
+    <i class="fas fa-angle-double-right" aria-hidden="true"></i>
+  </button>
+</div>

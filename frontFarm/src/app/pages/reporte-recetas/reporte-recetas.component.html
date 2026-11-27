@@ -1,0 +1,209 @@
+<h2 class="titulo text-center">Reporte de recetas</h2>
+
+<form class="filtros mb-2" (ngSubmit)="buscar()">
+  <fieldset class="row g-2 align-items-end" [disabled]="cargando">
+    <div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="recetas-farmacia">Farmacia</label>
+      <app-filtro-limpiable [valor]="filtros.farmaciaId" etiqueta="Limpiar farmacia" (limpiar)="limpiarFiltro('farmaciaId')">
+        @if (farmacias; as catalogo) {
+          <select id="recetas-farmacia" class="form-select" name="farmaciaId" [(ngModel)]="filtros.farmaciaId">
+            <option value="">Todas las farmacias</option>
+            <option *ngIf="farmaciaSinCatalogo" [value]="filtros.farmaciaId">Farmacia activa</option>
+            <option *ngFor="let farmacia of catalogo" [value]="farmacia._id">{{ farmacia.nombre }}</option>
+          </select>
+        } @else {
+          <select id="recetas-farmacia" class="form-select" disabled>
+            <option>Cargando farmacias…</option>
+          </select>
+        }
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="recetas-medico">Médico</label>
+      <app-filtro-limpiable [valor]="filtros.medico" etiqueta="Limpiar médico" (limpiar)="limpiarFiltro('medico')">
+        <input id="recetas-medico" class="form-control" name="medico" maxlength="100" placeholder="Nombre del médico"
+          [(ngModel)]="filtros.medico">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="recetas-paciente">Paciente</label>
+      <app-filtro-limpiable [valor]="filtros.paciente" etiqueta="Limpiar paciente" (limpiar)="limpiarFiltro('paciente')">
+        <input id="recetas-paciente" class="form-control" name="paciente" maxlength="100" placeholder="Nombre o apellidos"
+          [(ngModel)]="filtros.paciente">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="recetas-inicio">Fecha inicial</label>
+      <app-filtro-limpiable [valor]="filtros.fechaIni" etiqueta="Limpiar fecha inicial" (limpiar)="limpiarFiltro('fechaIni')">
+        <input id="recetas-inicio" class="form-control" type="date" name="fechaIni" [(ngModel)]="filtros.fechaIni">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="recetas-fin">Fecha final</label>
+      <app-filtro-limpiable [valor]="filtros.fechaFin" etiqueta="Limpiar fecha final" (limpiar)="limpiarFiltro('fechaFin')">
+        <input id="recetas-fin" class="form-control" type="date" name="fechaFin" [(ngModel)]="filtros.fechaFin">
+      </app-filtro-limpiable>
+    </div>
+    <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+      <button type="submit" class="btn-gris" [disabled]="cargando || rangoInvalido">
+        {{ cargando ? 'Buscando…' : 'Buscar' }}
+      </button>
+      <button type="button" class="btn-rojo" (click)="limpiar()">Limpiar filtros</button>
+    </div>
+  </fieldset>
+  <div *ngIf="rangoInvalido" class="text-danger" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</div>
+  <div *ngIf="errorFarmacias" class="text-danger" role="alert">{{ errorFarmacias }}</div>
+</form>
+
+<div class="table-responsive" [attr.aria-busy]="cargando">
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th *ngFor="let columna of columnas" scope="col"
+          [attr.aria-sort]="sort === columna.key ? (dir === 'asc' ? 'ascending' : 'descending') : null">
+          <button type="button" class="ordenar" (click)="ordenar(columna.key)" [disabled]="cargando">
+            {{ columna.titulo }}
+            <i class="fas sort-icon" aria-hidden="true"
+              [ngClass]="sort === columna.key ? (dir === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort'"></i>
+          </button>
+        </th>
+        <th scope="col">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (fila of filas; track fila._id) {
+        <tr>
+          <td *ngFor="let columna of columnas">
+            {{ valorColumna(fila, columna.key) }}
+          </td>
+          <td>
+            <button type="button" class="btn-gris-chico text-nowrap" (click)="verDetalle(fila, detalleDialog)" [disabled]="cargando">
+              <i class="fas fa-eye" aria-hidden="true"></i> Ver detalle
+            </button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td [attr.colspan]="columnas.length + 1" class="text-center text-muted py-3">
+            {{ cargando ? 'Cargando…' : errorListado ? '' : 'Sin resultados' }}
+            <span *ngIf="errorListado" role="alert" class="text-danger">{{ errorListado }}</span>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+<div class="paginacion d-flex flex-wrap gap-2 align-items-center justify-content-center mt-2">
+  <label for="recetas-limite">Renglones por página</label>
+  <select id="recetas-limite" class="form-select form-select-sm w-auto" [ngModel]="limit"
+    (ngModelChange)="cambiarLimite($event)" [disabled]="cargando">
+    <option *ngFor="let opcion of limites" [ngValue]="opcion">{{ opcion }}</option>
+  </select>
+  <button type="button" (click)="irPagina(1)" [disabled]="cargando || page === 1" aria-label="Primera página">
+    <i class="fas fa-angle-double-left" aria-hidden="true"></i>
+  </button>
+  <button type="button" (click)="irPagina(page - 1)" [disabled]="cargando || page === 1" aria-label="Página anterior">
+    <i class="fas fa-angle-left" aria-hidden="true"></i>
+  </button>
+  <span aria-live="polite">{{ total }} recetas · Página {{ page }} de {{ totalPaginas }}</span>
+  <button type="button" (click)="irPagina(page + 1)" [disabled]="cargando || page >= totalPaginas" aria-label="Página siguiente">
+    <i class="fas fa-angle-right" aria-hidden="true"></i>
+  </button>
+  <button type="button" (click)="irPagina(totalPaginas)" [disabled]="cargando || page >= totalPaginas" aria-label="Última página">
+    <i class="fas fa-angle-double-right" aria-hidden="true"></i>
+  </button>
+</div>
+
+<ng-template #detalleDialog>
+  <h2 mat-dialog-title>Detalle de receta <span *ngIf="detalle?.receta?.folio">· {{ detalle?.receta?.folio }}</span></h2>
+  <mat-dialog-content>
+    @if (detalle?.receta; as receta) {
+      <dl class="row g-2 mb-3">
+        <div class="col-sm-6"><dt>Paciente</dt><dd>{{ nombrePaciente(receta) || '—' }}</dd></div>
+        <div class="col-sm-6">
+          <dt>Médico</dt>
+          <dd>
+            {{ receta.medicoId?.nombre || '—' }}
+            <span *ngIf="receta.medicoId?.cedulaProfesional">· Céd. prof. {{ receta.medicoId?.cedulaProfesional }}</span>
+          </dd>
+        </div>
+        <div class="col-sm-6"><dt>Farmacia</dt><dd>{{ receta.farmaciaId?.nombre || '—' }}</dd></div>
+        <div class="col-sm-6"><dt>Fecha de receta</dt><dd>{{ formatearFecha(receta.fecha) || '—' }}</dd></div>
+        <div class="col-sm-6"><dt>Estado</dt><dd class="text-capitalize">{{ receta.estado || '—' }}</dd></div>
+        <div class="col-sm-6" *ngIf="receta.citaSeguimiento">
+          <dt>Cita de seguimiento</dt><dd>{{ formatearFecha(receta.citaSeguimiento, false) }}</dd>
+        </div>
+        <div class="col-sm-6"><dt>Diagnósticos</dt><dd>{{ receta.diagnosticos?.join(', ') || '—' }}</dd></div>
+        <div class="col-sm-6"><dt>Alergias registradas en la receta</dt><dd>{{ receta.alergias?.join(', ') || '—' }}</dd></div>
+        <div class="col-12" *ngIf="signosDetalle.length">
+          <dt>Signos vitales de la consulta</dt><dd>{{ signosDetalle.join(' · ') }}</dd>
+        </div>
+        <div class="col-12" *ngIf="receta.indicacionesGenerales">
+          <dt>Indicaciones generales</dt><dd class="texto-clinico">{{ receta.indicacionesGenerales }}</dd>
+        </div>
+        <div class="col-12" *ngIf="receta.observaciones">
+          <dt>Observaciones</dt><dd class="texto-clinico">{{ receta.observaciones }}</dd>
+        </div>
+        <div class="col-sm-6" *ngIf="receta.creadaPor"><dt>Creada por</dt><dd>{{ receta.creadaPor.nombre }}</dd></div>
+        <div class="col-sm-6" *ngIf="receta.ventaId"><dt>Venta asociada</dt><dd>{{ receta.ventaId }}</dd></div>
+        <ng-container *ngIf="receta.estado === 'cancelada'">
+          <div class="col-sm-6" *ngIf="receta.fechaCancelacion">
+            <dt>Fecha de cancelación</dt><dd>{{ formatearFecha(receta.fechaCancelacion) }}</dd>
+          </div>
+          <div class="col-sm-6" *ngIf="receta.canceladaPor">
+            <dt>Cancelada por</dt><dd>{{ receta.canceladaPor.nombre }}</dd>
+          </div>
+          <div class="col-12" *ngIf="receta.motivoCancelacion">
+            <dt>Motivo de cancelación</dt><dd class="texto-clinico">{{ receta.motivoCancelacion }}</dd>
+          </div>
+        </ng-container>
+      </dl>
+
+      <h3 class="h6">Medicamentos</h3>
+      <div class="table-responsive">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th scope="col">Medicamento</th>
+              <th scope="col">Dosis</th>
+              <th scope="col">Vía</th>
+              <th scope="col">Frecuencia</th>
+              <th scope="col">Duración</th>
+              <th scope="col">Cantidad</th>
+              <th scope="col">Indicaciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (medicamento of receta.medicamentos; track $index) {
+              <tr>
+                <td>
+                  {{ nombreMedicamento(medicamento) }}
+                  <small class="d-block text-muted" *ngIf="medicamento.esControlado">Controlado</small>
+                </td>
+                <td>{{ medicamento.dosis || '—' }}</td>
+                <td>{{ viaMedicamento(medicamento) || '—' }}</td>
+                <td>{{ medicamento.frecuencia || '—' }}</td>
+                <td>{{ medicamento.duracion || '—' }}</td>
+                <td>{{ medicamento.cantidad ?? '—' }}</td>
+                <td class="texto-clinico">{{ medicamento.indicaciones || '—' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="text-muted">Sin medicamentos registrados</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (errorDetalle) {
+      <p role="alert" class="text-danger">{{ errorDetalle }}</p>
+    } @else {
+      <p role="status">Cargando receta…</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end" class="gap-2">
+    <button type="button" class="btn-gris" mat-dialog-close>Cerrar</button>
+    <button *ngIf="detalle as data" type="button" class="btn-verde" (click)="imprimir(data)">
+      <i class="fas fa-print" aria-hidden="true"></i> Imprimir receta
+    </button>
+  </mat-dialog-actions>
+</ng-template>

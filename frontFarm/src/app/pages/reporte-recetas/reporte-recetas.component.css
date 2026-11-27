@@ -1,0 +1,36 @@
+.filtros {
+  border-bottom: 2px solid #0453b3;
+  padding-bottom: 1rem;
+}
+
+.form-label {
+  margin-bottom: 0;
+}
+
+.tabla th,
+.tabla td {
+  vertical-align: middle;
+}
+
+.ordenar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sort-icon {
+  margin-left: 4px;
+  color: #6b7280;
+  font-size: 11px;
+}
+
+dd {
+  margin-bottom: 0;
+}
+
+.texto-clinico {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

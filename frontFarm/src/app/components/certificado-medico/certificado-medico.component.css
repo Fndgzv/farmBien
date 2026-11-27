@@ -318,6 +318,18 @@ textarea {
   display: none;
 }
 
+.vista-certificado .certificado-print {
+  display: block;
+  width: max-content;
+  margin: auto;
+}
+
+.vista-certificado .print-page {
+  height: auto;
+  min-height: 11in;
+  margin: 0 0 16px;
+}
+
 /* Documento carta de dos páginas. */
 .print-page {
   width: 8.5in;

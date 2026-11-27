@@ -1,7 +1,126 @@
 // backBien/controllers/recetas.controller.js
 const mongoose = require("mongoose");
+const { DateTime } = require("luxon");
 const Receta = require("../models/Receta");
 const Paciente = require("../models/Paciente");
+const Usuario = require("../models/Usuario");
+const Farmacia = require("../models/Farmacia");
+const { filtrosTexto } = require("../utils/filtrosTexto");
+
+const ZONA_REPORTE = "America/Mexico_City";
+const COLUMNAS_REPORTE = new Set(["fecha", "farmacia", "medico", "paciente", "medicamentosTotal"]);
+
+function diaReporte(valor) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor)
+    ? DateTime.fromISO(valor, { zone: ZONA_REPORTE }).startOf("day")
+    : DateTime.invalid("Formato de fecha inválido");
+}
+
+exports.listarReporte = async (req, res) => {
+  const { query } = req;
+  if (Object.values(query).some((valor) => typeof valor !== "string")) {
+    return res.status(400).json({ msg: "Filtros inválidos." });
+  }
+
+  const {
+    farmaciaId = "", fechaIni = "", fechaFin = "",
+    sort = "fecha", dir = "desc",
+  } = query;
+  const medico = (query.medico || "").trim();
+  const paciente = (query.paciente || "").trim();
+  const page = Number(query.page ?? 1);
+  const limit = Number(query.limit ?? 20);
+  const offset = (page - 1) * limit;
+
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset) ||
+    !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+    !COLUMNAS_REPORTE.has(sort) || !["asc", "desc"].includes(dir)) {
+    return res.status(400).json({ msg: "Paginación u orden inválidos." });
+  }
+  if ((farmaciaId && !mongoose.isObjectIdOrHexString(farmaciaId)) ||
+    [medico, paciente].some((valor) => valor.length > 100)) {
+    return res.status(400).json({ msg: "Filtros inválidos." });
+  }
+
+  const inicio = fechaIni ? diaReporte(fechaIni) : null;
+  const fin = fechaFin ? diaReporte(fechaFin) : null;
+  if ((inicio && !inicio.isValid) || (fin && !fin.isValid) || (inicio && fin && inicio > fin)) {
+    return res.status(400).json({ msg: "Rango de fechas inválido." });
+  }
+
+  const match = {};
+  if (farmaciaId) match.farmaciaId = new mongoose.Types.ObjectId(farmaciaId);
+  if (inicio || fin) {
+    match.fecha = {
+      ...(inicio && { $gte: inicio.toJSDate() }),
+      ...(fin && { $lt: fin.plus({ days: 1 }).toJSDate() }),
+    };
+  }
+
+  const filtros = [...filtrosTexto("medico", medico), ...filtrosTexto("paciente", paciente)];
+  const direccion = dir === "asc" ? 1 : -1;
+  const orden = { [sort]: direccion, _id: direccion };
+
+  try {
+    const [resultado] = await Receta.aggregate([
+      { $match: match },
+      {
+        $project: {
+          fecha: 1, farmaciaId: 1, medicoId: 1, pacienteId: 1,
+          medicamentosTotal: { $cond: [{ $isArray: "$medicamentos" }, { $size: "$medicamentos" }, 0] },
+        },
+      },
+      ...[
+        [Farmacia, "farmaciaId", "datosFarmacia", { nombre: 1 }],
+        [Usuario, "medicoId", "datosMedico", { nombre: 1 }],
+        [Paciente, "pacienteId", "datosPaciente", { nombre: 1, apPaterno: 1, apMaterno: 1 }],
+      ].map(([modelo, localField, as, campos]) => ({
+        $lookup: {
+          from: modelo.collection.name,
+          localField,
+          foreignField: "_id",
+          pipeline: [{ $project: campos }],
+          as,
+        },
+      })),
+      {
+        $project: {
+          fecha: 1, medicamentosTotal: 1,
+          farmacia: { $arrayElemAt: ["$datosFarmacia.nombre", 0] },
+          medico: { $arrayElemAt: ["$datosMedico.nombre", 0] },
+          paciente: {
+            $reduce: {
+              input: {
+                $filter: {
+                  input: ["nombre", "apPaterno", "apMaterno"].map((campo) =>
+                    ({ $arrayElemAt: [`$datosPaciente.${campo}`, 0] })
+                  ),
+                  cond: { $ne: [{ $ifNull: ["$$this", ""] }, ""] },
+                },
+              },
+              initialValue: "",
+              in: { $trim: { input: { $concat: ["$$value", " ", "$$this"] } } },
+            },
+          },
+        },
+      },
+      ...(filtros.length ? [{ $match: { $and: filtros } }] : []),
+      { $sort: orden },
+      {
+        $facet: {
+          rows: [{ $skip: offset }, { $limit: limit }],
+          conteo: [{ $count: "total" }],
+        },
+      },
+    ]).collation({ locale: "es", strength: 1, numericOrdering: true }).allowDiskUse(true);
+
+    return res.set("Cache-Control", "no-store")
+      .json({ ok: true, rows: resultado?.rows || [], total: resultado?.conteo?.[0]?.total || 0 });
+  } catch (err) {
+    console.error("listarReporte recetas:", err);
+    return res.status(500).json({ msg: "Error al consultar el reporte de recetas." });
+  }
+};
 
 function getFarmaciaActiva(req) {
   const fromUser = req.usuario?.farmacia;
@@ -70,17 +189,48 @@ async function upsertResumenRecetaPaciente({
   );
 }
 
+function buscarReceta(filtro, camposPaciente) {
+  return Receta.findOne(filtro)
+    .populate({ path: "pacienteId", select: camposPaciente })
+    .populate({ path: "medicoId", select: "nombre cedulaProfesional titulo escuela logoescuela" })
+    .populate({ path: "farmaciaId", select: "nombre titulo1 titulo2 direccion telefono imagen" })
+    .populate({ path: "medicamentos.productoId", select: "nombre ingreActivo codigoBarras categoria" });
+}
+
+exports.obtenerDetalleReporte = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ msg: "Receta inválida." });
+
+  try {
+    const receta = await buscarReceta({ _id: id }, "nombre apPaterno apMaterno datosGenerales.fechaNacimiento")
+      .populate({ path: "creadaPor", select: "nombre" })
+      .populate({ path: "canceladaPor", select: "nombre" })
+      .lean();
+    if (!receta) return res.status(404).json({ msg: "Receta no encontrada." });
+
+    let signosVitales = null;
+    if (receta.fichaConsultorioId && receta.pacienteId?._id) {
+      const paciente = await Paciente.findById(receta.pacienteId._id)
+        .select("signosVitales")
+        .lean();
+      signosVitales = (paciente?.signosVitales || [])
+        .filter((sv) => String(sv.fichaConsultorioId) === String(receta.fichaConsultorioId))
+        .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))[0] || null;
+    }
+    return res.set("Cache-Control", "no-store").json({ ok: true, receta, signosVitales });
+  } catch (err) {
+    console.error("obtenerDetalleReporte recetas:", err);
+    return res.status(500).json({ msg: "Error al consultar el detalle de la receta." });
+  }
+};
+
 exports.obtenerPorId = async (req, res) => {
   try {
     const { id } = req.params;
     const farmaciaId = getFarmaciaActiva(req);
     if (!farmaciaId) return res.status(400).json({ msg: "Falta farmacia activa" });
 
-    const receta = await Receta.findOne({ _id: id, farmaciaId })
-      .populate({ path: "pacienteId", select: "nombre apPaterno apMaterno contacto datosGenerales" })
-      .populate({ path: "medicoId", select: "nombre cedulaProfesional titulo escuela logoescuela" })
-      .populate({ path: "farmaciaId", select: "nombre titulo1 titulo2 direccion telefono imagen" })
-      .populate({ path: "medicamentos.productoId", select: "nombre ingreActivo codigoBarras categoria" })
+    const receta = await buscarReceta({ _id: id, farmaciaId }, "nombre apPaterno apMaterno contacto datosGenerales")
       .lean();
 
     if (!receta) return res.status(404).json({ msg: "Receta no encontrada" });

@@ -81,16 +81,16 @@ export class ReportePresupuestoComponent implements OnInit {
         this.onFiltroChange();
     }
 
-    private toLocalISODate(d: Date): string {
-        const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-        return local.toISOString().slice(0, 10);
-    }
-
     private setFechasPorDefecto(): void {
-        const hoy = new Date();
-        const primeroMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-        this.fechaIni = this.toLocalISODate(primeroMes);
-        this.fechaFin = this.toLocalISODate(hoy);
+        const partes = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/Mexico_City',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(new Date());
+        const { year, month, day } = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
+        this.fechaIni = `${year}-${month}-01`;
+        this.fechaFin = `${year}-${month}-${day}`;
     }
 
     // ====== Eventos UI ahora solo reconstruyen la vista local ======

@@ -290,5 +290,6 @@ CertificadosMedicoSchema.index({ medico: 1, fechaRevision: -1, nombre: 1 });
 CertificadosMedicoSchema.statics.DIENTES = DIENTES;
 CertificadosMedicoSchema.statics.FAMILIARES = FAMILIARES;
 CertificadosMedicoSchema.statics.VALORES_DIENTE = VALORES_DIENTE;
+CertificadosMedicoSchema.statics.esFechaDiaValida = esFechaDiaValida;
 
 module.exports = mongoose.model("CertificadosMedico", CertificadosMedicoSchema);

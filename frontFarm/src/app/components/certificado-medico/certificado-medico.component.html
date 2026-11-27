@@ -1,15 +1,15 @@
 <div class="certificado-modal">
   <header class="modal-header-certificado">
     <div>
-      <h2>{{ esEdicion ? 'EDITAR' : 'NUEVO' }} CERTIFICADO MÉDICO</h2>
-      <small>{{ data.origen === 'medico-consultorio' ? 'Generado desde consulta médica' : 'Módulo de certificados médicos' }}</small>
+      <h2>{{ esConsulta ? 'DETALLE DEL CERTIFICADO MÉDICO' : (esEdicion ? 'EDITAR' : 'NUEVO') + ' CERTIFICADO MÉDICO' }}</h2>
+      <small *ngIf="!esConsulta">{{ data.origen === 'medico-consultorio' ? 'Generado desde consulta médica' : 'Módulo de certificados médicos' }}</small>
     </div>
-    <span class="modo-badge">{{ esEdicion ? 'EDICIÓN' : 'ALTA' }}</span>
+    <span *ngIf="!esConsulta" class="modo-badge">{{ esEdicion ? 'EDICIÓN' : 'ALTA' }}</span>
   </header>
 
   <div *ngIf="cargando" class="estado-modal">Cargando certificado…</div>
 
-  <div class="contenido-modal" *ngIf="!cargando && !errorCarga">
+  <div class="contenido-modal" *ngIf="!esConsulta && !cargando && !errorCarga">
     <section class="seccion-form relaciones" *ngIf="esAdmin">
       <h3>Asignación</h3>
       <div class="grid-form grid-2">
@@ -214,18 +214,8 @@
     </section>
   </div>
 
-  <footer class="modal-actions" *ngIf="!cargando && !errorCarga">
-    <button type="button" class="btn-amarillo" (click)="imprimir()" [disabled]="imprimiendo || guardando">
-      {{ imprimiendo ? 'Imprimiendo…' : 'Imprimir' }}
-    </button>
-    <button type="button" class="btn-verde" (click)="grabar()" [disabled]="guardando">
-      {{ guardando ? 'Grabando…' : 'Grabar' }}
-    </button>
-    <button type="button" class="btn-rojo" (click)="salir()" [disabled]="guardando">Salir</button>
-  </footer>
-</div>
-
-<!-- Plantilla aislada para impresión; no contiene controles ni chrome del modal. -->
+<div class="contenido-modal vista-certificado" [hidden]="!esConsulta || cargando || !!errorCarga"
+  role="region" aria-label="Documento del certificado médico" tabindex="0">
 <div #printDocument class="certificado-print">
   <section class="print-page page-one">
     <header class="print-institutional-header">
@@ -363,4 +353,16 @@
       </div>
     </div>
   </section>
+</div>
+</div>
+
+  <footer class="modal-actions" *ngIf="!cargando && !errorCarga">
+    <button type="button" class="btn-amarillo" (click)="imprimir()" [disabled]="imprimiendo || guardando">
+      {{ imprimiendo ? 'Imprimiendo…' : (esConsulta ? 'Reimprimir certificado' : 'Imprimir') }}
+    </button>
+    <button *ngIf="!esConsulta" type="button" class="btn-verde" (click)="grabar()" [disabled]="guardando">
+      {{ guardando ? 'Grabando…' : 'Grabar' }}
+    </button>
+    <button type="button" class="btn-rojo" (click)="salir()" [disabled]="guardando">{{ esConsulta ? 'Cerrar' : 'Salir' }}</button>
+  </footer>
 </div>

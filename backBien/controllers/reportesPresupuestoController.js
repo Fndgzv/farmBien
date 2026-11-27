@@ -1,6 +1,9 @@
 // backBien/controllers/reportesPresupuestoController.js
 const mongoose = require('mongoose');
+const { DateTime } = require('luxon');
 const Producto = require('../models/Producto');
+
+const ZONA_PRESUPUESTO = 'America/Mexico_City';
 
 // ========================================
 // Helper: rango [gte, lt) en UTC desde fechas locales (MX)
@@ -10,16 +13,23 @@ function dayRangeUtcFromQuery(fechaIni, fechaFin) {
   if (!fechaIni || !fechaFin) {
     throw new Error('fechaIni y fechaFin son obligatorias (formato YYYY-MM-DD).');
   }
-  // Construye medianoche local y transpórtala a UTC
-  const startLocal = new Date(`${fechaIni}T00:00:00`);
-  const endLocal   = new Date(`${fechaFin}T00:00:00`);
+  const formatoValido = [fechaIni, fechaFin].every(fecha =>
+    typeof fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha)
+  );
+  if (!formatoValido) {
+    throw new Error('fechaIni y fechaFin deben tener el formato YYYY-MM-DD.');
+  }
 
-  const gte = new Date(startLocal.getTime() - startLocal.getTimezoneOffset() * 60000);
-  // lt es exclusivo → sumamos 1 día a fin local y convertimos a UTC
-  const finMasUnoLocal = new Date(endLocal.getTime() + 24 * 60 * 60 * 1000);
-  const lt  = new Date(finMasUnoLocal.getTime() - finMasUnoLocal.getTimezoneOffset() * 60000);
+  const inicio = DateTime.fromISO(fechaIni, { zone: ZONA_PRESUPUESTO }).startOf('day');
+  const fin = DateTime.fromISO(fechaFin, { zone: ZONA_PRESUPUESTO }).startOf('day');
+  if (!inicio.isValid || !fin.isValid || inicio > fin) {
+    throw new Error('Rango de fechas inválido.');
+  }
 
-  return { gte, lt };
+  return {
+    gte: inicio.toJSDate(),
+    lt: fin.plus({ days: 1 }).startOf('day').toJSDate(),
+  };
 }
 
 // ========================================

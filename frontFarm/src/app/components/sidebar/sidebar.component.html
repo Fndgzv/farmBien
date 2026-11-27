@@ -195,8 +195,22 @@
         </ul>
       </li>
 
-      <li *ngIf="userRol === 'admin'" [routerLink]="'/servicios-medicos-realizados'" routerLinkActive="active">
-        <span>Servicios médicos<fa-icon [icon]="'stethoscope'" class="menu-icon"></fa-icon></span>
+      <li *ngIf="userRol === 'admin'" class="has-submenu">
+        <span (click)="toggleSubMenu('consultorio')">
+          Consultorio <fa-icon [icon]="'stethoscope'" class="menu-icon"></fa-icon>
+          {{ expandedSubMenu === 'consultorio' ? '▲' : '▶' }}
+        </span>
+        <ul *ngIf="expandedSubMenu === 'consultorio'" class="submenu">
+          <li routerLink="/servicios-medicos-realizados" routerLinkActive="active" class="submenu-item">
+            <span>Servicios médicos<fa-icon [icon]="'stethoscope'" class="menu-icon"></fa-icon></span>
+          </li>
+          <li routerLink="/reportes/recetas" routerLinkActive="active" class="submenu-item">
+            <span>Recetas<fa-icon [icon]="'prescription'" class="menu-icon"></fa-icon></span>
+          </li>
+          <li routerLink="/reportes/certificados" routerLinkActive="active" class="submenu-item">
+            <span>Certif. médicos<fa-icon [icon]="'file-signature'" class="menu-icon"></fa-icon></span>
+          </li>
+        </ul>
       </li>
 
       <li *ngIf="userRol === 'admin'" class="has-submenu">
